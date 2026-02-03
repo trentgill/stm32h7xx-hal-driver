@@ -511,6 +511,12 @@ HAL_StatusTypeDef HAL_HCD_HC_SubmitRequest(HCD_HandleTypeDef *hhcd,
   hhcd->hc[ch_num].ch_num = ch_num;
   hhcd->hc[ch_num].state = HC_IDLE;
 
+  // custom BULK IN transfers
+  // FIXME i think we don't need this as NAK is never disabled
+  USB_OTG_GlobalTypeDef *USBx = hhcd->Instance;
+  uint32_t USBx_BASE = (uint32_t)USBx;
+  USBx_HC(ch_num)->HCINTMSK |= USB_OTG_HCINT_NAK;
+
   return USB_HC_StartXfer(hhcd->Instance, &hhcd->hc[ch_num], (uint8_t)hhcd->Init.dma_enable);
 }
 
@@ -1350,6 +1356,8 @@ static void HCD_HC_IN_IRQHandler(HCD_HandleTypeDef *hhcd, uint8_t chnum)
     {
       hhcd->hc[chnum].toggle_in ^= 1U;
     }
+    // FIXME i think we don't need this as NAK is never disabled
+    USBx_HC(chnum)->HCINTMSK |= USB_OTG_HCINT_NAK;
   }
   else if (__HAL_HCD_GET_CH_FLAG(hhcd, chnum, USB_OTG_HCINT_ACK))
   {
@@ -1541,20 +1549,14 @@ static void HCD_HC_IN_IRQHandler(HCD_HandleTypeDef *hhcd, uint8_t chnum)
     }
     else if(hhcd->hc[chnum].ep_type == EP_TYPE_BULK)
     {
-debug_set(Debug_CPU, 1);
       hhcd->hc[chnum].ErrCnt = 0U;
       if ((hhcd->Init.dma_enable == 0U) || (hhcd->hc[chnum].do_csplit == 1U)){
-        // hhcd->hc[chnum].state = HC_NAK;
-        // __HAL_HCD_UNMASK_HALT_HC_INT(chnum);
-
+        // allow the packet to complete via Halt state.
         hhcd->hc[chnum].state = HC_XFRC;
         (void)USB_HC_Halt(hhcd->Instance, chnum);
-// TODO: place this in the submit urb for bulk IN transfers [so it NEVER happens, rather than once per xfer]
-        // USBx_HC(chnum)->HCINTMSK &= ~USB_OTG_HCINT_NAK; // MASK_NAK
-
-        // hhcd->hc[chnum].urb_state = URB_NOTREADY;
+        __HAL_HCD_CLEAR_HC_INT(chnum, USB_OTG_HCINT_NAK);
       }
-debug_set(Debug_CPU, 0);
+      hhcd->hc[chnum].ErrCnt = 0U;
     }
     else
     {
