@@ -1531,16 +1531,30 @@ static void HCD_HC_IN_IRQHandler(HCD_HandleTypeDef *hhcd, uint8_t chnum)
       hhcd->hc[chnum].state = HC_NAK;
       (void)USB_HC_Halt(hhcd->Instance, chnum);
     }
-    else if ((hhcd->hc[chnum].ep_type == EP_TYPE_CTRL) ||
-             (hhcd->hc[chnum].ep_type == EP_TYPE_BULK))
+    else if (hhcd->hc[chnum].ep_type == EP_TYPE_CTRL)
     {
       hhcd->hc[chnum].ErrCnt = 0U;
-
-      if ((hhcd->Init.dma_enable == 0U) || (hhcd->hc[chnum].do_csplit == 1U))
-      {
+      if ((hhcd->Init.dma_enable == 0U) || (hhcd->hc[chnum].do_csplit == 1U)){
         hhcd->hc[chnum].state = HC_NAK;
         (void)USB_HC_Halt(hhcd->Instance, chnum);
       }
+    }
+    else if(hhcd->hc[chnum].ep_type == EP_TYPE_BULK)
+    {
+debug_set(Debug_CPU, 1);
+      hhcd->hc[chnum].ErrCnt = 0U;
+      if ((hhcd->Init.dma_enable == 0U) || (hhcd->hc[chnum].do_csplit == 1U)){
+        // hhcd->hc[chnum].state = HC_NAK;
+        // __HAL_HCD_UNMASK_HALT_HC_INT(chnum);
+
+        hhcd->hc[chnum].state = HC_XFRC;
+        (void)USB_HC_Halt(hhcd->Instance, chnum);
+// TODO: place this in the submit urb for bulk IN transfers [so it NEVER happens, rather than once per xfer]
+        // USBx_HC(chnum)->HCINTMSK &= ~USB_OTG_HCINT_NAK; // MASK_NAK
+
+        // hhcd->hc[chnum].urb_state = URB_NOTREADY;
+      }
+debug_set(Debug_CPU, 0);
     }
     else
     {
